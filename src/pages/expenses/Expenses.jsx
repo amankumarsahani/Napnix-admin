@@ -53,7 +53,13 @@ const PAYMENT_LABELS = {
     bank_transfer: 'Bank Transfer', upi: 'UPI', other: 'Other'
 };
 
-const fmt = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const fmt = (n) => {
+    const v = Number(n || 0);
+    return (v < 0 ? '−' : '') + '₹' + Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+};
+
+// Where the money sits follows how it was paid; the Account field can still be overridden.
+const ACCOUNT_FOR_METHOD = { cash: 'cash', card: 'card', bank_transfer: 'bank', upi: 'upi', other: 'other' };
 
 const EMPTY_FORM = (type = 'expense') => ({
     type,
@@ -64,7 +70,7 @@ const EMPTY_FORM = (type = 'expense') => ({
     vendor: '',
     spent_by: '',
     payment_method: 'card',
-    account: 'bank',
+    account: 'card',
     tax_amount: '',
     receipt_url: '',
     is_recurring: false,
@@ -324,7 +330,10 @@ export default function Expenses() {
                     </div>
                     {(expStats.byCategory || []).length > 0 && (
                         <div className="bg-surface rounded-md border border-border p-5">
-                            <h3 className="text-sm font-semibold text-fg mb-4">Expense Breakdown</h3>
+                            <div className="flex items-baseline justify-between mb-4">
+                                <h3 className="text-sm font-semibold text-fg">Expense Breakdown</h3>
+                                <span className="text-xs text-fg-subtle">Year to date</span>
+                            </div>
                             <ResponsiveContainer width="100%" height={220}>
                                 <PieChart>
                                     <Pie data={breakdown} dataKey="total" nameKey="category" stroke={chart.surface} strokeWidth={2}
@@ -726,7 +735,7 @@ function RecordModal({ mode, data, people = [], onAddPerson, addingPerson, onClo
 
                     <div>
                         <label className="block text-xs font-medium text-fg-muted mb-1">Payment Method</label>
-                        <select value={form.payment_method} onChange={e => set('payment_method', e.target.value)}
+                        <select value={form.payment_method} onChange={e => { set('payment_method', e.target.value); set('account', ACCOUNT_FOR_METHOD[e.target.value] || 'other'); }}
                             className="w-full px-3 py-2 text-sm border border-border-strong rounded-lg bg-surface text-fg focus:ring-2 focus:ring-brand-500">
                             {Object.entries(PAYMENT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                         </select>
