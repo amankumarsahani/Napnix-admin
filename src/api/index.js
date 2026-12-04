@@ -57,6 +57,11 @@ export const projectsAPI = {
 
 export const leadsAPI = {
     ...createCrudAPI('/leads'),
+    // Facebook consent URL that connects the Napnix Page so Meta lead-form leads land here.
+    metaConnectUrl: async () => {
+        const response = await apiClient.get('/admin/meta-leads/connect-url');
+        return response.data;
+    },
     bulkCreate: async (leads) => {
         const response = await apiClient.post('/leads/bulk-create', { leads });
         return response.data;

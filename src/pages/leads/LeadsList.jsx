@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Papa from 'papaparse';
 import toast from 'react-hot-toast';
-import { FiColumns, FiDownload, FiEdit2, FiEye, FiLink, FiList, FiPlus, FiTrash2, FiUpload } from 'react-icons/fi';
+import { FiColumns, FiDownload, FiEdit2, FiEye, FiFacebook, FiLink, FiList, FiPlus, FiTrash2, FiUpload } from 'react-icons/fi';
 import { leadsAPI } from '../../api';
+import { useAuth } from '../../contexts/AuthContext';
 import Pagination from '../../components/common/Pagination';
 import PaymentLinkDialog from '../../components/billing/PaymentLinkDialog';
 import {
@@ -40,8 +41,16 @@ function downloadTemplate() {
     URL.revokeObjectURL(url);
 }
 
+const META_CONNECT_ERRORS = {
+    page_not_found: 'The Napnix Page was not in the Pages you allowed. Try again and select it.',
+    page_owned_by_tenant: 'That Page is already connected to a tenant CRM.',
+    subscribe_failed: 'Facebook did not allow lead access for the Page.',
+};
+
 export default function LeadsList() {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const [searchParams, setSearchParams] = useSearchParams();
     const queryClient = useQueryClient();
     const fileInputRef = useRef(null);
     const [view, setView] = useState('list');
@@ -112,6 +121,21 @@ export default function LeadsList() {
 
     const onSearch = term => { setSearch(term); setPage(1); };
 
+    // Back from Facebook consent: ?meta_connect=success|failed&reason=...
+    useEffect(() => {
+        const result = searchParams.get('meta_connect');
+        if (!result) return;
+        if (result === 'success') toast.success('Facebook Page connected. New Meta leads will appear here.');
+        else toast.error(META_CONNECT_ERRORS[searchParams.get('reason')] || 'Could not connect the Facebook Page');
+        setSearchParams({}, { replace: true });
+    }, [searchParams, setSearchParams]);
+
+    const metaConnect = useMutation({
+        mutationFn: () => leadsAPI.metaConnectUrl(),
+        onSuccess: ({ url }) => { window.location.href = url; },
+        onError: err => toast.error(err.response?.data?.error || 'Could not start the Facebook connection'),
+    });
+
     return (
         <div className="space-y-4">
             <PageHeader
@@ -136,6 +160,11 @@ export default function LeadsList() {
                         <Button onClick={() => fileInputRef.current?.click()} loading={importCsv.isPending}>
                             {!importCsv.isPending && <FiUpload className="size-4" />}<span className="hidden sm:inline">Import CSV</span>
                         </Button>
+                        {user?.role === 'admin' && (
+                            <Button onClick={() => metaConnect.mutate()} loading={metaConnect.isPending} title="Connect the Napnix Facebook Page so lead-form leads arrive automatically">
+                                {!metaConnect.isPending && <FiFacebook className="size-4" />}<span className="hidden sm:inline">Connect Facebook Page</span>
+                            </Button>
+                        )}
                         <Button variant="primary" onClick={() => setFormLead({})}><FiPlus className="size-4" /><span className="hidden sm:inline">Add Lead</span></Button>
                     </>
                 }
