@@ -8,7 +8,8 @@ import { clientsAPI } from '../../api';
 import EmailComposer from '../../components/common/EmailComposer';
 import ActivityTimeline from '../../components/activity/ActivityTimeline';
 import { activityQueryKey } from '../../components/activity/activityKeys';
-import { Badge, Button, ErrorState, PageHeader, Panel, QueryState, Skeleton, SkeletonRows, StatusBadge } from '../../components/ui';
+import { Badge, Button, ErrorState, PageHeader, Panel, QueryState, Skeleton, SkeletonRows, StatusBadge, Tabs } from '../../components/ui';
+import ClientStatement from './ClientStatement';
 import ClientFormDialog from './ClientFormDialog';
 
 const formatDate = value => (value
@@ -20,6 +21,7 @@ export default function ClientDetail() {
     const queryClient = useQueryClient();
     const [emailOpen, setEmailOpen] = useState(false);
     const [editOpen, setEditOpen] = useState(false);
+    const [tab, setTab] = useState('overview');
 
     const clientQuery = useQuery({
         queryKey: ['client', id],
@@ -81,6 +83,8 @@ export default function ClientDetail() {
                 </div>
             </PageHeader>
 
+            <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Overview' }, { id: 'statement', label: 'Statement' }]} />
+            {tab === 'statement' ? <ClientStatement clientId={id} /> : (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <div className="space-y-4">
                     <Panel title="Contact">
@@ -113,6 +117,16 @@ export default function ClientDetail() {
                         </QueryState>
                     </Panel>
 
+                    {(client.gstin || client.billing_name || client.state) && (
+                        <Panel title="Billing details">
+                            <dl className="space-y-1.5 text-sm">
+                                {client.billing_name && <div className="flex justify-between gap-4"><dt className="text-fg-muted">Billing name</dt><dd className="text-fg text-right">{client.billing_name}</dd></div>}
+                                {client.gstin && <div className="flex justify-between gap-4"><dt className="text-fg-muted">GSTIN</dt><dd className="text-fg font-mono">{client.gstin}</dd></div>}
+                                {client.state && <div className="flex justify-between gap-4"><dt className="text-fg-muted">State</dt><dd className="text-fg">{client.state}{client.state_code ? ` (${client.state_code})` : ''}</dd></div>}
+                            </dl>
+                        </Panel>
+                    )}
+
                     <Panel title="Details">
                         <dl className="space-y-1.5 text-sm">
                             <div className="flex justify-between gap-4"><dt className="text-fg-muted">Created</dt><dd className="text-fg">{formatDate(client.createdAt)}</dd></div>
@@ -125,6 +139,7 @@ export default function ClientDetail() {
                     <ActivityTimeline entityType="client" entityId={id} />
                 </div>
             </div>
+            )}
 
             <EmailComposer
                 isOpen={emailOpen}

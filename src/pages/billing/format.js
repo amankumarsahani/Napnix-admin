@@ -28,3 +28,6 @@ export const monthRange = (fromMonth, toMonth) => {
     const [y, m] = toMonth.split('-').map(Number);
     return { from: `${fromMonth}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
 };
+
+/** { from: first day of the month of `today`, to: today } for a 'YYYY-MM-DD' string. */
+export const monthToDate = (today = istToday()) => ({ from: `${today.slice(0, 7)}-01`, to: today });

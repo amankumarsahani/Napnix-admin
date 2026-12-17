@@ -44,6 +44,7 @@ export const authAPI = {
 export const clientsAPI = {
     ...createCrudAPI('/clients'),
     getStats: statsEndpoint('/clients'),
+    getStatement: async (id) => (await apiClient.get(`/clients/${id}/statement`)).data,
 };
 
 // ─── Projects API ────────────────────────────────────────────────────────────

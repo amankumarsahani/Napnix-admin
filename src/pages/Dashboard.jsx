@@ -3,10 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { FiBriefcase, FiInbox, FiUsers } from 'react-icons/fi';
 import { useAuth } from '../contexts/AuthContext';
 import AdminStatsSection from '../components/charts/AdminStatsSection';
-import { dashboardAPI } from '../api';
+import { billingAPI, dashboardAPI } from '../api';
+import { istToday, monthToDate } from './billing/format';
 import { Avatar, DataTable, PageHeader, Panel, QueryState, Skeleton, StatCard, StatusBadge, cx } from '../components/ui';
 
 const inr = n => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+
+const GST_LIMIT = 2000000;
 
 // Which real stat cards each role sees (no deltas: the API has no previous-period comparison)
 const CARDS_BY_ROLE = {
@@ -46,9 +49,29 @@ export default function Dashboard() {
         staleTime: 2 * 60 * 1000,
     });
 
+    // Billing routes are admin-only; managers keep the old project-budget tile.
+    const isAdmin = role === 'admin';
+    const today = istToday();
+    const collectedQuery = useQuery({
+        queryKey: ['billing', 'collections-mtd', today],
+        queryFn: () => billingAPI.reports.collections(monthToDate(today)),
+        enabled: isAdmin,
+        staleTime: 2 * 60 * 1000,
+    });
+    const gstQuery = useQuery({
+        queryKey: ['billing', 'gst-threshold'],
+        queryFn: () => billingAPI.reports.gstThreshold(),
+        enabled: isAdmin,
+        staleTime: 2 * 60 * 1000,
+    });
+    const collected = (collectedQuery.data?.byMonth || []).reduce((sum, m) => sum + Number(m.amount || 0), 0);
+    const gst = gstQuery.data;
+
     const s = statsQuery.data || {};
     const cards = {
-        revenue: <StatCard key="revenue" label="Total revenue" value={inr(s.revenue)} hint="From projects" />,
+        revenue: isAdmin
+            ? <StatCard key="revenue" label="Collected this month" value={collectedQuery.isLoading ? '…' : inr(collected)} hint="Payments received" />
+            : <StatCard key="revenue" label="Total revenue" value={inr(s.revenue)} hint="From projects" />,
         projects: <StatCard key="projects" label="Active projects" value={s.activeProjects || 0} icon={<FiBriefcase className="size-4" />} />,
         leads: <StatCard key="leads" label="New leads" value={s.newLeads || 0} hint={`${s.totalLeads || 0} leads in total`} icon={<FiUsers className="size-4" />} />,
         inquiries: <StatCard key="inquiries" label="New inquiries" value={s.pendingInquiries || 0} hint="Waiting for a first reply" icon={<FiInbox className="size-4" />} />,
@@ -61,6 +84,12 @@ export default function Dashboard() {
                 title={`Welcome back, ${user?.firstName || 'there'}`}
                 description="Here's what needs attention today."
             />
+
+            {gst?.warn && (
+                <div role="status" className="rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-fg">
+                    Invoiced turnover this year is {inr(gst.turnover)} of the {inr(GST_LIMIT)} GST limit. Plan GST registration.
+                </div>
+            )}
 
             <QueryState
                 query={statsQuery}

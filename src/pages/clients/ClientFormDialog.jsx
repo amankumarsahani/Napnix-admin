@@ -11,6 +11,11 @@ const clientSchema = z.object({
     address: z.string().optional(),
     industry: z.string().optional(),
     status: z.string().default('active'),
+    billing_name: z.string().optional(),
+    billing_address: z.string().optional(),
+    state: z.string().optional(),
+    state_code: z.string().regex(/^(\d{2})?$/, 'Use the 2-digit GST state code').optional(),
+    gstin: z.string().regex(/^([0-9A-Za-z]{15})?$/, 'GSTIN is 15 characters').optional(),
 });
 
 const valuesFrom = client => ({
@@ -21,6 +26,11 @@ const valuesFrom = client => ({
     address: client?.address || '',
     industry: client?.industry || '',
     status: client?.status || 'active',
+    billing_name: client?.billing_name || '',
+    billing_address: client?.billing_address || '',
+    state: client?.state || '',
+    state_code: client?.state_code || '',
+    gstin: client?.gstin || '',
 });
 
 /** Create or edit a client. `client` = existing client, or null/{} for a new one. */
@@ -77,6 +87,20 @@ function ClientForm({ client, onSubmit }) {
             </Field>
             <Field label="Address" className="sm:col-span-2">
                 <Textarea rows={3} {...register('address')} />
+            </Field>
+            <h3 className="sm:col-span-2 text-sm font-semibold text-fg pt-2 border-t border-border">Billing</h3>
+            <Field label="Billing name" hint="Shown on invoices. Defaults to the company name.">
+                <Input {...register('billing_name')} />
+            </Field>
+            <Field label="GSTIN" error={errors.gstin?.message} hint="Leave empty for a plain Invoice with no GST.">
+                <Input {...register('gstin')} />
+            </Field>
+            <Field label="State"><Input {...register('state')} /></Field>
+            <Field label="State code" error={errors.state_code?.message} hint="2-digit GST state code, e.g. 07 for Delhi.">
+                <Input inputMode="numeric" maxLength={2} {...register('state_code')} />
+            </Field>
+            <Field label="Billing address" className="sm:col-span-2">
+                <Textarea rows={3} {...register('billing_address')} />
             </Field>
         </form>
     );

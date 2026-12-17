@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { fyList, fyOf, monthRange } from '../format';
+import { fyList, fyOf, monthRange, monthToDate } from '../format';
 
 describe('billing format helpers', () => {
+    it('monthToDate runs from the 1st to today', () => {
+        expect(monthToDate('2026-12-17')).toEqual({ from: '2026-12-01', to: '2026-12-17' });
+    });
     it('fyOf switches on 1 April', () => {
         expect(fyOf('2027-03-31')).toBe('26-27');
         expect(fyOf('2027-04-01')).toBe('27-28');

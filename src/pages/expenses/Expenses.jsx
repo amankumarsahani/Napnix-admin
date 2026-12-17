@@ -4,7 +4,10 @@ import {
     BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
     PieChart, Pie, Cell
 } from 'recharts';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { FiLock } from 'react-icons/fi';
+import CustomerSelect from '../../components/billing/CustomerSelect';
 import { expensesAPI } from '../../api';
 import { Button, ConfirmDialog, Dialog, PageHeader, SearchInput, StatCard } from '../../components/ui';
 import { useChartTheme } from '../../components/charts/useChartTheme';
@@ -25,6 +28,10 @@ const DEPOSIT_CATEGORIES = [
     'Security Deposit Received', 'Refund', 'Grant / Investment', 'Other Income'
 ];
 
+const CAPITAL_CATEGORIES = ['Capital In', 'Capital Out'];
+// These need a customer: the deposit becomes a payment on that customer's account.
+const CUSTOMER_CATEGORIES = ['Client Payment', 'Subscription Revenue', 'Sales'];
+
 const ALL_CATEGORIES = [...EXPENSE_CATEGORIES, ...DEPOSIT_CATEGORIES];
 
 const CATEGORY_COLORS = {
@@ -43,6 +50,8 @@ const CATEGORY_COLORS = {
     'Security Deposit Received':   'bg-lime-100 text-lime-700 dark:bg-lime-900/30 dark:text-lime-300',
     'Refund':                      'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
     'Grant / Investment':          'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300',
+    'Capital In':                  'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300',
+    'Capital Out':                 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300',
     'Other Income':                'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
     'Other':                       'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400',
 };
@@ -53,6 +62,8 @@ const PAYMENT_LABELS = {
     bank_transfer: 'Bank Transfer', upi: 'UPI', other: 'Other'
 };
 
+const isCredit = r => r.type === 'deposit' || (r.type === 'capital' && r.category === 'Capital In');
+
 const fmt = (n) => {
     const v = Number(n || 0);
     return (v < 0 ? '−' : '') + '₹' + Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -61,13 +72,16 @@ const fmt = (n) => {
 // Where the money sits follows how it was paid; the Account field can still be overridden.
 const ACCOUNT_FOR_METHOD = { cash: 'cash', card: 'card', bank_transfer: 'bank', upi: 'upi', other: 'other' };
 
+const DEFAULT_CATEGORY = { expense: 'Other', deposit: 'Client Payment', capital: 'Capital In' };
+
 const EMPTY_FORM = (type = 'expense') => ({
     type,
     date: new Date().toLocaleDateString('en-CA'), // local YYYY-MM-DD (toISOString is UTC: yesterday before 05:30 IST)
     amount: '',
-    category: type === 'deposit' ? 'Client Payment' : 'Other',
+    category: DEFAULT_CATEGORY[type],
     description: '',
     vendor: '',
+    client_id: null,
     spent_by: '',
     payment_method: 'card',
     account: 'card',
@@ -154,13 +168,13 @@ export default function Expenses() {
     const deleteMutation = useMutation({
         mutationFn: (id) => expensesAPI.delete(id),
         onSuccess: () => { invalidate(); toast.success('Deleted'); setConfirmDelete(null); },
-        onError: () => toast.error('Failed to delete'),
+        onError: (e) => { toast.error(e.response?.data?.error || 'Failed to delete'); setConfirmDelete(null); },
     });
 
     const bulkDeleteMutation = useMutation({
         mutationFn: (ids) => expensesAPI.bulkDelete(ids),
         onSuccess: (_, ids) => { invalidate(); toast.success(`${ids.length} records deleted`); setSelected([]); setConfirmDelete(null); },
-        onError: () => toast.error('Bulk delete failed'),
+        onError: (e) => { toast.error(e.response?.data?.error || 'Bulk delete failed'); setConfirmDelete(null); },
     });
 
     const restoreMutation = useMutation({
@@ -190,8 +204,9 @@ export default function Expenses() {
 
     // Only rows on screen count as selected, so a bulk delete never hits rows hidden by paging/filters
     const visibleSelected = selected.filter(id => records.some(r => r.id === id));
-    const allChecked = records.length > 0 && records.every(r => selected.includes(r.id));
-    const toggleAll  = () => setSelected(allChecked ? [] : records.map(r => r.id));
+    const selectable = records.filter(r => r.source_type !== 'receipt');
+    const allChecked = selectable.length > 0 && selectable.every(r => selected.includes(r.id));
+    const toggleAll  = () => setSelected(allChecked ? [] : selectable.map(r => r.id));
     const toggleOne  = (id) => setSelected(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
     const openAdd  = (type = 'expense') => setModal({ mode: 'add', data: EMPTY_FORM(type) });
@@ -253,8 +268,8 @@ export default function Expenses() {
 
     // Same rule as the stats cards: only approved rows count (pending/rejected are shown but excluded).
     const listTotal = records.reduce((s, r) => {
-        if (r.status && r.status !== 'approved') return s;
-        return r.type === 'deposit' ? s + parseFloat(r.amount || 0) : s - parseFloat(r.amount || 0);
+        if ((r.status && r.status !== 'approved') || r.type === 'capital') return s;
+        return isCredit(r) ? s + parseFloat(r.amount || 0) : s - parseFloat(r.amount || 0);
     }, 0);
 
     const trend = stats.monthlyTrend || [];
@@ -278,6 +293,7 @@ export default function Expenses() {
                     <>
                         <Button variant="ghost" onClick={() => setShowCharts(v => !v)}><FiBarChart2 size={16} />{showCharts ? 'Hide' : 'Show'} charts</Button>
                         <Button onClick={exportCSV} loading={exporting}>{!exporting && <FiDownload size={16} />}Export CSV</Button>
+                        <Link to="/billing/link-deposits" className="inline-flex"><Button>Link old deposits</Button></Link>
                         <Button variant="primary" onClick={() => openAdd('expense')}><FiPlus size={15} />Expense</Button>
                         <Button variant="primary" onClick={() => openAdd('deposit')}><FiPlus size={15} />Deposit</Button>
                     </>
@@ -291,6 +307,12 @@ export default function Expenses() {
                 <StatCard label="Net this month" value={<span className={netStats.thisMonth < 0 ? 'text-danger' : undefined}>{fmt(netStats.thisMonth)}</span>} icon={<FiBarChart2 size={16} />} />
                 <StatCard label="Net YTD" value={<span className={netStats.ytd < 0 ? 'text-danger' : undefined}>{fmt(netStats.ytd)}</span>} icon={<FiFilter size={16} />} />
             </div>
+
+            {stats.capital && (stats.capital.thisMonth.in > 0 || stats.capital.thisMonth.out > 0) && (
+                <p className="text-xs text-fg-muted">
+                    Capital this month: in <span className="font-semibold text-fg">{fmt(stats.capital.thisMonth.in)}</span> · out <span className="font-semibold text-fg">{fmt(stats.capital.thisMonth.out)}</span> (not part of net)
+                </p>
+            )}
 
             {(stats.accountBalances?.length > 0 || stats.pendingApprovals > 0) && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -394,6 +416,7 @@ export default function Expenses() {
                         <option value="">All Types</option>
                         <option value="expense">Expenses</option>
                         <option value="deposit">Deposits</option>
+                        <option value="capital">Capital</option>
                     </select>
                     <select value={filters.category}
                         onChange={e => { setFilters(f => ({ ...f, category: e.target.value })); setPage(1); }}
@@ -489,15 +512,17 @@ export default function Expenses() {
                                     className={`border-b border-slate-50 dark:border-slate-700/50 hover:bg-surface-2 transition-colors ${selected.includes(row.id) ? 'bg-brand-50/50 dark:bg-brand-900/10' : ''}`}
                                 >
                                     <td className="px-4 py-3">
-                                        <input type="checkbox" checked={selected.includes(row.id)} onChange={() => toggleOne(row.id)} className="rounded border-slate-300" />
+                                        {row.source_type !== 'receipt' && <input type="checkbox" checked={selected.includes(row.id)} onChange={() => toggleOne(row.id)} className="rounded border-slate-300" />}
                                     </td>
                                     <td className="px-4 py-3">
                                         <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                                            row.type === 'deposit'
-                                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                                                : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                                            row.type === 'capital'
+                                                ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300'
+                                                : row.type === 'deposit'
+                                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                                                    : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
                                         }`}>
-                                            {row.type === 'deposit' ? '+ Deposit' : '− Expense'}
+                                            {row.type === 'capital' ? 'Capital' : row.type === 'deposit' ? '+ Deposit' : '− Expense'}
                                         </span>
                                         {row.status && row.status !== 'approved' && (
                                             <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${row.status === 'pending' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'}`}>
@@ -525,11 +550,11 @@ export default function Expenses() {
                                         {row.description || <span className="text-fg-subtle">—</span>}
                                     </td>
                                     <td className={`px-4 py-3 text-right font-semibold whitespace-nowrap ${
-                                        row.type === 'deposit'
+                                        isCredit(row)
                                             ? 'text-emerald-600 dark:text-emerald-400'
                                             : 'text-fg'
                                     }`}>
-                                        {row.type === 'deposit' ? '+' : '−'}{fmt(row.amount)}
+                                        {isCredit(row) ? '+' : '−'}{fmt(row.amount)}
                                     </td>
                                     <td className="px-4 py-3 text-fg-muted text-xs">
                                         {PAYMENT_LABELS[row.payment_method] || row.payment_method}
@@ -546,6 +571,10 @@ export default function Expenses() {
                                             {showDeleted ? (
                                                 <button onClick={() => restoreMutation.mutate(row.id)} disabled={restoreMutation.isPending}
                                                     className="px-2 py-1 text-xs text-brand-600 hover:bg-surface-2 rounded">Restore</button>
+                                            ) : row.source_type === 'receipt' ? (
+                                                <Link to="/billing/payments" title="Managed in billing" className="inline-flex items-center gap-1 px-2 py-1 text-xs text-brand-600 hover:bg-surface-2 rounded">
+                                                    <FiLock size={12} aria-hidden="true" />Open payment
+                                                </Link>
                                             ) : (<>
                                             {row.status === 'pending' && (<>
                                                 <button onClick={() => statusMutation.mutate({ id: row.id, action: 'approve' })} aria-label="Approve" title="Approve"
@@ -646,28 +675,35 @@ function RecordModal({ mode, data, people = [], onAddPerson, addingPerson, onClo
     const [form, setForm] = useState({ ...data, spent_by: data.spent_by || '' });
     const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
     const isDeposit = form.type === 'deposit';
-    const categories = isDeposit ? DEPOSIT_CATEGORIES : EXPENSE_CATEGORIES;
+    const isCapital = form.type === 'capital';
+    const categories = isCapital ? CAPITAL_CATEGORIES : isDeposit ? DEPOSIT_CATEGORIES : EXPENSE_CATEGORIES;
+    const needsCustomer = isDeposit && CUSTOMER_CATEGORIES.includes(form.category);
+    const typeName = isCapital ? 'capital' : isDeposit ? 'deposit' : 'expense';
 
     const handleSubmit = (e) => {
         e.preventDefault();
         if (!form.date || !form.amount) { toast.error('Date and amount are required'); return; }
+        // Editing keeps legacy rows saveable: the API only sets the customer when a row is created
+        if (needsCustomer && mode === 'add' && !form.client_id) { toast.error('Choose the customer this payment is from'); return; }
         if (Number(form.amount) <= 0) { toast.error('Amount must be greater than 0'); return; }
         if (Number(form.tax_amount || 0) > Number(form.amount)) { toast.error('Tax cannot exceed amount'); return; }
-        onSubmit(form);
+        onSubmit({ ...form, client_id: needsCustomer ? form.client_id : null });
     };
 
     return (
-        <Dialog open onClose={onClose} title={mode === 'add' ? (isDeposit ? 'Add deposit' : 'Add expense') : (isDeposit ? 'Edit deposit' : 'Edit expense')}>
+        <Dialog open onClose={onClose} title={`${mode === 'add' ? 'Add' : 'Edit'} ${typeName}`}>
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="flex gap-2">
-                        {[{ k: 'expense', l: '− Expense' }, { k: 'deposit', l: '+ Deposit' }].map(t => (
+                        {[{ k: 'expense', l: '− Expense' }, { k: 'deposit', l: '+ Deposit' }, { k: 'capital', l: 'Capital' }].map(t => (
                             <button key={t.k} type="button"
-                                onClick={() => { set('type', t.k); set('category', t.k === 'deposit' ? 'Client Payment' : 'Other'); }}
+                                onClick={() => { set('type', t.k); set('category', DEFAULT_CATEGORY[t.k]); }}
                                 className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-all ${
                                     form.type === t.k
                                         ? t.k === 'deposit'
                                             ? 'bg-emerald-600 text-white border-emerald-600'
-                                            : 'bg-red-500 text-white border-red-500'
+                                            : t.k === 'capital'
+                                                ? 'bg-violet-600 text-white border-violet-600'
+                                                : 'bg-red-500 text-white border-red-500'
                                         : 'border-border text-fg-muted hover:bg-surface-2'
                                 }`}>
                                 {t.l}
@@ -691,11 +727,18 @@ function RecordModal({ mode, data, people = [], onAddPerson, addingPerson, onClo
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-xs font-medium text-fg-muted mb-1">
-                                {isDeposit ? 'From / Source' : 'Vendor'}
+                                {needsCustomer ? 'Customer *' : isDeposit || isCapital ? 'From / Source' : 'Vendor'}
                             </label>
-                            <input type="text" value={form.vendor} onChange={e => set('vendor', e.target.value)}
-                                placeholder={isDeposit ? 'e.g. Acme Corp' : 'e.g. AWS, Google'}
-                                className="w-full px-3 py-2 text-sm border border-border-strong rounded-lg bg-surface text-fg focus:ring-2 focus:ring-brand-500" />
+                            {needsCustomer ? (
+                                <CustomerSelect
+                                    value={form.client_id}
+                                    onChange={(id, c) => setForm(f => ({ ...f, client_id: id, vendor: c ? (c.company || c.name) : '' }))}
+                                />
+                            ) : (
+                                <input type="text" value={form.vendor} onChange={e => set('vendor', e.target.value)}
+                                    placeholder={isDeposit ? 'e.g. Acme Corp' : isCapital ? 'e.g. Owner' : 'e.g. AWS, Google'}
+                                    className="w-full px-3 py-2 text-sm border border-border-strong rounded-lg bg-surface text-fg focus:ring-2 focus:ring-brand-500" />
+                            )}
                         </div>
                         <div>
                             <label className="block text-xs font-medium text-fg-muted mb-1">Category</label>
@@ -792,7 +835,7 @@ function RecordModal({ mode, data, people = [], onAddPerson, addingPerson, onClo
                         </button>
                         <button type="submit" disabled={loading}
                             className={`px-4 py-2 text-sm text-white rounded-lg disabled:opacity-50 flex items-center gap-2 transition-colors ${
-                                isDeposit ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-500 hover:bg-red-600'
+                                isCapital ? 'bg-violet-600 hover:bg-violet-700' : isDeposit ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-500 hover:bg-red-600'
                             }`}>
                             {loading ? (
                                 <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
@@ -800,7 +843,7 @@ function RecordModal({ mode, data, people = [], onAddPerson, addingPerson, onClo
                                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                                 </svg>
                             ) : <FiSave size={14} />}
-                            {mode === 'add' ? (isDeposit ? 'Add Deposit' : 'Add Expense') : 'Save Changes'}
+                            {mode === 'add' ? `Add ${typeName[0].toUpperCase()}${typeName.slice(1)}` : 'Save Changes'}
                         </button>
                     </div>
                 </form>
