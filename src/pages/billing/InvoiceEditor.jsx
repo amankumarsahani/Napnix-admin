@@ -31,7 +31,7 @@ export default function InvoiceEditor({ invoice }) {
     const navigate = useNavigate();
     const [params] = useSearchParams();
     const qc = useQueryClient();
-    const { data: settings } = useQuery({ queryKey: ['billing-settings'], queryFn: billingAPI.getSettings, staleTime: 2 * 60 * 1000 });
+    const { data: settings } = useQuery({ queryKey: ['billing', 'settings'], queryFn: billingAPI.getSettings, staleTime: 2 * 60 * 1000 });
     const hasGstin = !!settings?.gstin;
 
     const [form, setForm] = useState(() => {

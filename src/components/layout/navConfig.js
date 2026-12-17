@@ -61,6 +61,7 @@ export const NAV_GROUPS = [
             { name: 'Payments', path: '/billing/payments', icon: FiDollarSign, roles: ADMIN },
             { name: 'Recurring', path: '/billing/recurring', icon: FiRepeat, roles: ADMIN },
             { name: 'Reports', path: '/billing/reports', icon: FiBarChart2, roles: ADMIN },
+            { name: 'Billing settings', path: '/billing/settings', icon: FiSettings, roles: ADMIN },
             { name: 'Razorpay log', path: '/transactions', icon: FiCreditCard, roles: ADMIN },
         ],
     },
