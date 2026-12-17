@@ -65,7 +65,7 @@ export default function Recurring() {
 }
 
 // One field of one row: shows the value, click to edit, Enter/blur-away saves with PATCH, Escape cancels.
-function ChargeEdit({ charge, field, options, onSaved }) {
+export function ChargeEdit({ charge, field, options, onSaved }) {
     const [value, setValue] = useState(null); // null = not editing
     const [error, setError] = useState('');
     const save = useMutation({
@@ -102,7 +102,7 @@ function ChargeEdit({ charge, field, options, onSaved }) {
     );
 }
 
-function ActiveSwitch({ charge, onSaved }) {
+export function ActiveSwitch({ charge, onSaved }) {
     const save = useMutation({
         mutationFn: active => billingAPI.updateCharge(charge.id, { active }),
         onSuccess: () => { onSaved(); },

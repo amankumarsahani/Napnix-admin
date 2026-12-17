@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { FiCopy, FiExternalLink, FiEye, FiEyeOff, FiGlobe, FiSettings, FiTrash2 } from 'react-icons/fi';
 import { Badge, Button, IconButton, Panel, StatCard } from '../../../components/ui';
 import { BASE_DOMAIN, isInfraReady } from './helpers';
+import OverviewBillingCard from './OverviewBillingCard';
 
 function CopyRow({ label, value, secret }) {
     const [shown, setShown] = useState(false);
@@ -62,6 +63,8 @@ export default function OverviewTab({ tenant, onConfigureDomains, onRepairDns, r
                 <StatCard label="Industry" value={<span className="text-base capitalize">{tenant.industry_type || 'general'}</span>} />
                 <StatCard label="Plan" value={<span className="text-base">{tenant.plan_name || 'Unassigned'}</span>} />
             </div>
+
+            <OverviewBillingCard tenantId={tenant.id} />
 
             <Panel
                 title="Domains"

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { FiPlus, FiTrash2 } from '../../components/icons/FeatherIcons';
@@ -29,6 +29,7 @@ const lineAmount = l => (Number(l.quantity) || 0) * (Number(l.rate) || 0);
  */
 export default function InvoiceEditor({ invoice }) {
     const navigate = useNavigate();
+    const [params] = useSearchParams();
     const qc = useQueryClient();
     const { data: settings } = useQuery({ queryKey: ['billing-settings'], queryFn: billingAPI.getSettings, staleTime: 2 * 60 * 1000 });
     const hasGstin = !!settings?.gstin;
@@ -36,7 +37,7 @@ export default function InvoiceEditor({ invoice }) {
     const [form, setForm] = useState(() => {
         if (invoice) return fromInvoice(invoice);
         const day = istToday();
-        return { client_id: null, invoice_date: day, due_date: addDays(day, 7), period_start: '', period_end: '', notes: '', lines: [blankLine()] };
+        return { client_id: Number(params.get('client_id')) || null, invoice_date: day, due_date: addDays(day, 7), period_start: '', period_end: '', notes: '', lines: [blankLine()] };
     });
     const [dueTouched, setDueTouched] = useState(!!invoice);
     const [errors, setErrors] = useState({});
