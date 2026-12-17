@@ -8,6 +8,7 @@ import { fmtDate } from '../tenants/detail/helpers';
 import { inr, istToday, statusTone } from './format';
 import { billingError, fieldError } from './billingToast';
 import InvoiceEditor from './InvoiceEditor';
+import RecordPaymentDialog from './RecordPaymentDialog';
 
 const humanize = s => s.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
 
@@ -31,6 +32,7 @@ function IssuedInvoice({ inv }) {
     const qc = useQueryClient();
     const [creditOpen, setCreditOpen] = useState(false);
     const [voidOpen, setVoidOpen] = useState(false);
+    const [payOpen, setPayOpen] = useState(false);
     const open = ['issued', 'partially_paid'].includes(inv.status);
     const refresh = () => { qc.invalidateQueries({ queryKey: ['invoice', String(inv.id)] }); qc.invalidateQueries({ queryKey: ['invoices'] }); };
 
@@ -60,7 +62,7 @@ function IssuedInvoice({ inv }) {
                     <>
                         {open && <Button loading={send.isPending} onClick={() => send.mutate()}>Send</Button>}
                         {open && <Button loading={copy.isPending} onClick={() => copy.mutate()}>Copy link</Button>}
-                        {open && <Button disabled title="Available after payments are added">Record payment</Button>}
+                        {open && <Button variant="primary" onClick={() => setPayOpen(true)}>Record payment</Button>}
                         {open && <Button onClick={() => setCreditOpen(true)}>Credit note</Button>}
                         {inv.status !== 'void' && <Button variant="danger" onClick={() => setVoidOpen(true)}>Void</Button>}
                         <Button loading={pdf.isPending} onClick={() => pdf.mutate(window.open('', '_blank'))}>Download PDF</Button>
@@ -142,6 +144,7 @@ function IssuedInvoice({ inv }) {
                 )}
             </div>
 
+            <RecordPaymentDialog open={payOpen} clientId={inv.client_id} invoiceId={inv.id} onClose={() => setPayOpen(false)} />
             <CreditNoteDialog open={creditOpen} onClose={() => setCreditOpen(false)} inv={inv} onDone={refresh} />
             <VoidDialog open={voidOpen} onClose={() => setVoidOpen(false)} inv={inv} onDone={refresh} />
         </>
