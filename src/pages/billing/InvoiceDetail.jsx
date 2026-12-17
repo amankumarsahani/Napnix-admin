@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { billingAPI } from '../../api';
-import { Badge, Button, Dialog, Field, Input, PageHeader, Panel, QueryState, Textarea } from '../../components/ui';
+import { billingAPI, clientsAPI } from '../../api';
+import { Badge, Button, Dialog, Field, Input, PageHeader, Panel, QueryState, Select, Textarea } from '../../components/ui';
 import { fmtDate } from '../tenants/detail/helpers';
 import { inr, istToday, statusTone } from './format';
 import { billingError, fieldError } from './billingToast';
@@ -33,8 +33,17 @@ function IssuedInvoice({ inv }) {
     const [creditOpen, setCreditOpen] = useState(false);
     const [voidOpen, setVoidOpen] = useState(false);
     const [payOpen, setPayOpen] = useState(false);
+    const [applyOpen, setApplyOpen] = useState(false);
     const open = ['issued', 'partially_paid'].includes(inv.status);
     const refresh = () => { qc.invalidateQueries({ queryKey: ['invoice', String(inv.id)] }); qc.invalidateQueries({ queryKey: ['invoices'] }); };
+    // same key as the client statement, so both show one credit figure
+    const statement = useQuery({
+        queryKey: ['billing', 'statement', inv.client_id],
+        queryFn: () => clientsAPI.getStatement(inv.client_id),
+        staleTime: 2 * 60 * 1000,
+        enabled: open,
+    });
+    const credit = statement.data?.credit || 0;
 
     const send = useMutation({
         mutationFn: () => billingAPI.sendInvoice(inv.id),
@@ -63,6 +72,7 @@ function IssuedInvoice({ inv }) {
                         {open && <Button loading={send.isPending} onClick={() => send.mutate()}>Send</Button>}
                         {open && <Button loading={copy.isPending} onClick={() => copy.mutate()}>Copy link</Button>}
                         {open && <Button variant="primary" onClick={() => setPayOpen(true)}>Record payment</Button>}
+                        {open && credit > 0 && <Button onClick={() => setApplyOpen(true)}>Apply credit</Button>}
                         {open && <Button onClick={() => setCreditOpen(true)}>Credit note</Button>}
                         {inv.status !== 'void' && <Button variant="danger" onClick={() => setVoidOpen(true)}>Void</Button>}
                         <Button loading={pdf.isPending} onClick={() => pdf.mutate(window.open('', '_blank'))}>Download PDF</Button>
@@ -145,6 +155,7 @@ function IssuedInvoice({ inv }) {
             </div>
 
             <RecordPaymentDialog open={payOpen} clientId={inv.client_id} invoiceId={inv.id} onClose={() => setPayOpen(false)} />
+            <ApplyCreditDialog open={applyOpen} onClose={() => setApplyOpen(false)} inv={inv} credit={credit} onDone={refresh} />
             <CreditNoteDialog open={creditOpen} onClose={() => setCreditOpen(false)} inv={inv} onDone={refresh} />
             <VoidDialog open={voidOpen} onClose={() => setVoidOpen(false)} inv={inv} onDone={refresh} />
         </>
@@ -159,6 +170,57 @@ const Total = ({ label, value, strong }) => (
         <dt>{label}</dt><dd className="font-mono tabular-nums">{inr(value)}</dd>
     </div>
 );
+
+function ApplyCreditDialog({ open, onClose, inv, credit, onDone }) {
+    return <Dialog open={open} onClose={onClose} title="Apply customer credit" size="sm">{open && <ApplyCreditForm inv={inv} credit={credit} onClose={onClose} onDone={onDone} />}</Dialog>;
+}
+
+/** Use money already received (a receipt with credit left) to pay this invoice. */
+function ApplyCreditForm({ inv, credit, onClose, onDone }) {
+    const qc = useQueryClient();
+    const receiptsQuery = useQuery({
+        queryKey: ['billing', 'receipts', { client_id: inv.client_id }],
+        queryFn: () => billingAPI.listReceipts({ client_id: inv.client_id }),
+        staleTime: 2 * 60 * 1000,
+    });
+    const receipts = (receiptsQuery.data?.data || []).filter(r => r.unallocated > 0);
+    const [picked, setPicked] = useState(null);
+    const receipt = receipts.find(r => r.id === picked) || receipts[0];
+    const max = receipt ? Math.min(credit, inv.balance, receipt.unallocated) : 0;
+    const [amount, setAmount] = useState(null); // null = not typed yet, show the max
+    const value = amount ?? (max ? String(max) : '');
+    const [errors, setErrors] = useState({});
+    const n = Number(value);
+    const valid = /^\d+(\.\d{1,2})?$/.test(value.trim()) && n > 0 && n <= max;
+    const apply = useMutation({
+        mutationFn: () => billingAPI.allocateCredit(receipt.id, { invoice_id: inv.id, amount: value.trim() }),
+        onSuccess: () => { qc.invalidateQueries({ queryKey: ['billing'] }); onDone(); onClose(); toast.success('Credit applied'); },
+        onError: e => { const f = fieldError(e); setErrors(f); if (!Object.keys(f).length) billingError(e, 'Could not apply the credit'); },
+    });
+    if (receiptsQuery.isLoading) return <p className="text-sm text-fg-muted">Loading payments…</p>;
+    if (!receipt) return <p className="text-sm text-fg-muted">No payment with credit left was found for this customer.</p>;
+    return (
+        <form onSubmit={e => { e.preventDefault(); if (valid) apply.mutate(); }} className="space-y-4">
+            <p className="text-sm text-fg-muted">Customer credit: <span className="font-mono tabular-nums text-fg">{inr(credit)}</span></p>
+            <Field label="Receipt">
+                <Select value={receipt.id} onChange={e => { setPicked(Number(e.target.value)); setAmount(null); }}>
+                    {receipts.map(r => (
+                        <option key={r.id} value={r.id}>
+                            {fmtDate(r.received_on)} · {r.reference || humanize(r.method || '')} · {inr(r.unallocated)} left
+                        </option>
+                    ))}
+                </Select>
+            </Field>
+            <Field label="Amount" required error={errors.amount} hint={`Up to ${inr(max)}`}>
+                <Input inputMode="decimal" value={value} required onChange={e => { setAmount(e.target.value); setErrors({}); }} />
+            </Field>
+            <div className="flex justify-end gap-2">
+                <Button onClick={onClose} disabled={apply.isPending}>Cancel</Button>
+                <Button type="submit" variant="primary" loading={apply.isPending} disabled={!valid}>Apply</Button>
+            </div>
+        </form>
+    );
+}
 
 function CreditNoteDialog({ open, onClose, inv, onDone }) {
     // mounted only while open, so each opening starts a fresh form
