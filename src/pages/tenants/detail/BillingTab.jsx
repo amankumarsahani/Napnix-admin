@@ -63,14 +63,16 @@ function BillingForm({ tenant, plans }) {
     );
 }
 
-function ChargePanel({ summary, tenant, plan, refresh }) {
+export function ChargePanel({ summary, tenant, plan, refresh }) {
     const charge = summary.charge;
-    const [setup, setSetup] = useState({ amount: plan ? String(plan.price_monthly) : '', next_invoice_date: istToday() });
+    const [amountEdit, setAmountEdit] = useState(null); // null = follow the plan price, which may load after the summary
+    const [nextDate, setNextDate] = useState(istToday());
+    const amount = amountEdit ?? String(plan?.price_monthly ?? '');
     const [errors, setErrors] = useState({});
     const create = useMutation({
         mutationFn: () => billingAPI.createCharge({
             client_id: summary.client.id, tenant_id: tenant.id, description: `${plan?.name || tenant.name || tenant.slug} subscription`,
-            revenue_line: 'crm_subscription', amount: setup.amount.trim(), cycle: 'monthly', timing: 'advance', next_invoice_date: setup.next_invoice_date,
+            revenue_line: 'crm_subscription', amount: amount.trim(), cycle: 'monthly', timing: 'advance', next_invoice_date: nextDate,
         }),
         onSuccess: () => { toast.success('Recurring charge added'); refresh(); },
         onError: e => { const fe = fieldError(e); if (Object.keys(fe).length) setErrors(fe); else billingError(e, 'Could not add charge'); },
@@ -80,8 +82,8 @@ function ChargePanel({ summary, tenant, plan, refresh }) {
         return (
             <Panel title="Recurring charge" description="Becomes a draft invoice on the next invoice date. Drafts are never sent automatically.">
                 <form onSubmit={e => { e.preventDefault(); setErrors({}); create.mutate(); }} className="grid items-end gap-4 sm:grid-cols-3">
-                    <Field label="Amount per month (₹, before GST)" error={errors.amount}><Input inputMode="decimal" value={setup.amount} onChange={e => setSetup(s => ({ ...s, amount: e.target.value }))} required /></Field>
-                    <Field label="First invoice date" error={errors.next_invoice_date}><Input type="date" value={setup.next_invoice_date} onChange={e => setSetup(s => ({ ...s, next_invoice_date: e.target.value }))} required /></Field>
+                    <Field label="Amount per month (₹, before GST)" error={errors.amount}><Input inputMode="decimal" value={amount} onChange={e => setAmountEdit(e.target.value)} required /></Field>
+                    <Field label="First invoice date" error={errors.next_invoice_date}><Input type="date" value={nextDate} onChange={e => setNextDate(e.target.value)} required /></Field>
                     <div><Button type="submit" variant="primary" loading={create.isPending}>Set up recurring charge</Button></div>
                 </form>
             </Panel>
@@ -124,7 +126,7 @@ export default function BillingTab({ tenant }) {
 
     const sub = subQuery.data;
     const plan = (plansQuery.data || []).find(p => p.id === tenant.plan_id);
-    const refreshBilling = () => ['billing', 'invoices', 'invoice'].forEach(k => qc.invalidateQueries({ queryKey: [k] }));
+    const refreshBilling = () => qc.invalidateQueries({ queryKey: ['billing'] });
     const refreshSub = () => { qc.invalidateQueries({ queryKey: ['tenant', id] }); qc.invalidateQueries({ queryKey: ['tenant-subscription', id] }); };
     const subAction = useMutation({
         mutationFn: ({ kind, immediate }) => (kind === 'pause' ? billingAPI.pauseSubscription(tenant.id) : kind === 'resume' ? billingAPI.resumeSubscription(tenant.id) : billingAPI.cancelSubscription(tenant.id, { immediate })),
@@ -161,7 +163,7 @@ export default function BillingTab({ tenant }) {
 
             {summaryQuery.isLoading && <Skeleton className="h-24 rounded-md" />}
             {!summaryQuery.isLoading && !summary && <Panel title="Recurring charge"><p className="text-sm text-fg-muted">No billing customer yet</p></Panel>}
-            {summary && <ChargePanel summary={summary} tenant={tenant} plan={plan} refresh={() => { qc.invalidateQueries({ queryKey: ['billing'] }); }} />}
+            {summary && <ChargePanel summary={summary} tenant={tenant} plan={plan} refresh={refreshBilling} />}
 
             <Panel
                 title="Invoices"
@@ -211,10 +213,10 @@ export default function BillingTab({ tenant }) {
                     ]}
                 />
             </Panel>
-            <RecordPaymentDialog open={recording} clientId={clientId} onClose={() => { setRecording(false); refreshBilling(); qc.invalidateQueries({ queryKey: ['billing'] }); }} />
+            <RecordPaymentDialog open={recording} clientId={clientId} onClose={() => { setRecording(false); refreshBilling(); }} />
 
             {sub && (
-                <Panel title="Subscription" description="Razorpay subscription. Pausing or cancelling here does not change tenant status.">
+                <Panel title="Subscription" description="Razorpay subscription. Cancelling it also marks the tenant cancelled.">
                     <div className="space-y-4">
                         <div className="grid grid-cols-3 gap-3">
                             <StatCard label="Subscription" value={<span className="text-base capitalize">{sub.status}</span>} />
