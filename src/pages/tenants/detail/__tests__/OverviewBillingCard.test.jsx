@@ -20,7 +20,7 @@ const client = { id: 9, name: 'Acme' };
 describe('OverviewBillingCard', () => {
     it('shows amount owed in danger style when overdue, and the last payment', async () => {
         billingAPI.tenantSummary.mockResolvedValue({
-            client, charge: { amount: 1000, cycle: 'monthly' }, next_invoice_date: '2026-12-20',
+            client, charge: { amount: 1000, cycle: 'monthly', active: true }, next_invoice_date: '2026-12-20',
             balance: 2000, overdue: true, last_receipt: { amount: 1000, received_on: '2026-12-17' },
         });
         setup();
@@ -29,6 +29,16 @@ describe('OverviewBillingCard', () => {
         expect(screen.getByText(/17 Dec 2026/)).toBeInTheDocument();
         expect(screen.getByText('₹1,000.00 / monthly')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Acme' })).toHaveAttribute('href', '/clients/9');
+    });
+
+    it('a paused charge shows Paused and no next invoice date', async () => {
+        billingAPI.tenantSummary.mockResolvedValue({
+            client, charge: { amount: 1000, cycle: 'monthly', active: false }, next_invoice_date: null,
+            balance: 0, overdue: false, last_receipt: null,
+        });
+        setup();
+        expect(await screen.findByText('Paused')).toBeInTheDocument();
+        expect(screen.getByText('Next invoice').nextElementSibling).toHaveTextContent('—');
     });
 
     it('with no charge shows a link to set up billing', async () => {
