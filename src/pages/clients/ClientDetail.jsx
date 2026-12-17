@@ -68,8 +68,8 @@ export default function ClientDetail() {
         <div className="max-w-6xl mx-auto">
             <PageHeader
                 back={{ to: '/clients', label: 'Clients' }}
-                title={client.companyName || client.contactName}
-                description={client.companyName ? client.contactName : undefined}
+                title={client.company || client.name}
+                description={client.company && client.name !== client.company ? client.name : undefined}
                 actions={
                     <>
                         <Button onClick={() => setEditOpen(true)}><FiEdit2 className="size-4" />Edit</Button>
@@ -144,7 +144,7 @@ export default function ClientDetail() {
             <EmailComposer
                 isOpen={emailOpen}
                 onClose={() => setEmailOpen(false)}
-                recipient={{ name: client.contactName, email: client.email, company: client.companyName }}
+                recipient={{ name: client.name, email: client.email, company: client.company }}
                 entityType="client"
                 entityId={id}
                 onEmailSent={() => queryClient.invalidateQueries({ queryKey: activityQueryKey('client', id) })}

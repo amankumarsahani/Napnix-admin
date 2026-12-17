@@ -47,7 +47,7 @@ function ProjectForm({ project, clients, onSubmit }) {
             <Field label="Client" required hint={clients.length ? undefined : 'Add a client first.'}>
                 <Select value={form.clientId} onChange={set('clientId')}>
                     <option value="">Select client</option>
-                    {clients.map(c => <option key={c.id} value={c.id}>{c.companyName}</option>)}
+                    {clients.map(c => <option key={c.id} value={c.id}>{c.company || c.name}</option>)}
                 </Select>
             </Field>
             <Field label="Status">

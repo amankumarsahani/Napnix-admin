@@ -3,10 +3,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button, Dialog, Field, Input, Select, Textarea } from '../../components/ui';
 
+// API keys: company = company name, name = contact person (both may be set; one is enough).
 const clientSchema = z.object({
-    companyName: z.string().min(1, 'Company name is required'),
-    contactName: z.string().min(1, 'Contact name is required'),
-    email: z.string().min(1, 'Email is required').email('Invalid email'),
+    company: z.string().trim(),
+    name: z.string().trim(),
+    email: z.union([z.literal(''), z.string().trim().email('Invalid email')]),
     phone: z.string().optional(),
     address: z.string().optional(),
     industry: z.string().optional(),
@@ -16,11 +17,14 @@ const clientSchema = z.object({
     state: z.string().optional(),
     state_code: z.string().regex(/^(\d{2})?$/, 'Use the 2-digit GST state code').optional(),
     gstin: z.string().regex(/^([0-9A-Za-z]{15})?$/, 'GSTIN is 15 characters').optional(),
-});
+}).refine(v => v.company || v.name, { message: 'Enter a company or contact name', path: ['company'] });
+
+// clients.name is NOT NULL: a company-only client keeps the company as its name; no email is stored as NULL.
+const toApi = v => ({ ...v, name: v.name || v.company, email: v.email || null });
 
 const valuesFrom = client => ({
-    companyName: client?.companyName || '',
-    contactName: client?.contactName || '',
+    company: client?.company || '',
+    name: client?.name || '',
     email: client?.email || '',
     phone: client?.phone || '',
     address: client?.address || '',
@@ -62,14 +66,14 @@ function ClientForm({ client, onSubmit }) {
     });
 
     return (
-        <form id="client-form" onSubmit={handleSubmit(onSubmit)} noValidate className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Company name" required error={errors.companyName?.message}>
-                <Input {...register('companyName')} data-autofocus />
+        <form id="client-form" onSubmit={handleSubmit(v => onSubmit(toApi(v)))} noValidate className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field label="Company name" error={errors.company?.message}>
+                <Input {...register('company')} data-autofocus />
             </Field>
-            <Field label="Contact name" required error={errors.contactName?.message}>
-                <Input {...register('contactName')} />
+            <Field label="Contact name" error={errors.name?.message}>
+                <Input {...register('name')} />
             </Field>
-            <Field label="Email" required error={errors.email?.message}>
+            <Field label="Email" error={errors.email?.message} hint="Needed to email invoices and reminders.">
                 <Input type="email" {...register('email')} />
             </Field>
             <Field label="Phone">

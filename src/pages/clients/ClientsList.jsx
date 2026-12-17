@@ -74,15 +74,15 @@ export default function ClientsList() {
                     }
                     columns={[
                         {
-                            key: 'companyName', header: 'Company',
+                            key: 'company', header: 'Company',
                             render: c => (
                                 <span className="flex items-center gap-2.5">
-                                    <Avatar name={c.companyName} />
-                                    <span className="font-medium">{c.companyName}</span>
+                                    <Avatar name={c.company || c.name} />
+                                    <span className="font-medium">{c.company || c.name}</span>
                                 </span>
                             ),
                         },
-                        { key: 'contactName', header: 'Contact' },
+                        { key: 'name', header: 'Contact' },
                         { key: 'email', header: 'Email', className: 'text-fg-muted' },
                         { key: 'phone', header: 'Phone', className: 'text-fg-muted whitespace-nowrap', render: c => c.phone || <span className="text-fg-subtle">—</span> },
                         { key: 'status', header: 'Status', render: c => <StatusBadge entity="client" status={c.status} /> },
@@ -90,8 +90,8 @@ export default function ClientsList() {
                     actions={c => (
                         <span className="inline-flex gap-0.5">
                             <IconButton size="sm" label="Generate payment link" onClick={() => setLinkClient(c)}><FiLink className="size-4" /></IconButton>
-                            <IconButton size="sm" label={`Edit ${c.companyName}`} onClick={() => setFormClient(c)}><FiEdit2 className="size-4" /></IconButton>
-                            <IconButton size="sm" variant="danger" label={`Delete ${c.companyName}`} onClick={() => setDeleting(c)}><FiTrash2 className="size-4" /></IconButton>
+                            <IconButton size="sm" label={`Edit ${c.company || c.name}`} onClick={() => setFormClient(c)}><FiEdit2 className="size-4" /></IconButton>
+                            <IconButton size="sm" variant="danger" label={`Delete ${c.company || c.name}`} onClick={() => setDeleting(c)}><FiTrash2 className="size-4" /></IconButton>
                         </span>
                     )}
                 />
@@ -116,14 +116,14 @@ export default function ClientsList() {
                 onConfirm={() => remove.mutate(deleting.id)}
                 loading={remove.isPending}
                 title="Delete client?"
-                message={deleting && `This deletes ${deleting.companyName}. This can't be undone.`}
+                message={deleting && `This deletes ${deleting.company || deleting.name}. This can't be undone.`}
                 confirmText="Delete client"
             />
 
             <PaymentLinkDialog
                 open={!!linkClient}
                 onClose={() => setLinkClient(null)}
-                entity={linkClient && { type: 'client', id: linkClient.id, name: linkClient.contactName || linkClient.companyName }}
+                entity={linkClient && { type: 'client', id: linkClient.id, name: linkClient.name || linkClient.company }}
             />
         </div>
     );
