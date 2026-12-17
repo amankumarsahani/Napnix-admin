@@ -15,7 +15,7 @@ export default function LinkDeposits() {
     const rows = query.data || [];
     return (
         <div className="max-w-5xl mx-auto">
-            <PageHeader back={{ to: '/expenses', label: 'Finance Tracker' }} title="Link old deposits" description="Match each earlier deposit to its customer. It then counts as a payment." />
+            <PageHeader back={{ to: '/expenses', label: 'Finance Tracker' }} title="Link old deposits" description="Match each customer deposit to its customer. It then counts as a payment." />
             {query.isLoading ? <Skeleton className="h-40 rounded-md" />
                 : query.isError ? <ErrorState error={query.error} onRetry={query.refetch} />
                 : rows.length === 0 ? <EmptyState title="Nothing to link" description="Every earlier deposit is already linked to a customer." />
@@ -26,7 +26,8 @@ export default function LinkDeposits() {
 
 function DepositRow({ row }) {
     const qc = useQueryClient();
-    const [clientId, setClientId] = useState(row.suggestions?.[0]?.client_id ?? null);
+    // the customer picked in the Finance Tracker wins over a name match
+    const [clientId, setClientId] = useState(row.client_id ?? row.suggestions?.[0]?.client_id ?? null);
     const [line, setLine] = useState(row.category === 'Subscription Revenue' ? 'crm_subscription' : 'other');
     const [error, setError] = useState(null);
     const link = useMutation({
