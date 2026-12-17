@@ -678,13 +678,15 @@ function RecordModal({ mode, data, people = [], onAddPerson, addingPerson, onClo
     const isCapital = form.type === 'capital';
     const categories = isCapital ? CAPITAL_CATEGORIES : isDeposit ? DEPOSIT_CATEGORIES : EXPENSE_CATEGORIES;
     const needsCustomer = isDeposit && CUSTOMER_CATEGORIES.includes(form.category);
+    // the API sets the customer only when a row is created, so editing must not offer a picker it would ignore
+    const pickCustomer = needsCustomer && mode === 'add';
     const typeName = isCapital ? 'capital' : isDeposit ? 'deposit' : 'expense';
 
     const handleSubmit = (e) => {
         e.preventDefault();
         if (!form.date || !form.amount) { toast.error('Date and amount are required'); return; }
         // Editing keeps legacy rows saveable: the API only sets the customer when a row is created
-        if (needsCustomer && mode === 'add' && !form.client_id) { toast.error('Choose the customer this payment is from'); return; }
+        if (pickCustomer && !form.client_id) { toast.error('Choose the customer this payment is from'); return; }
         if (Number(form.amount) <= 0) { toast.error('Amount must be greater than 0'); return; }
         if (Number(form.tax_amount || 0) > Number(form.amount)) { toast.error('Tax cannot exceed amount'); return; }
         onSubmit({ ...form, client_id: needsCustomer ? form.client_id : null });
@@ -727,9 +729,9 @@ function RecordModal({ mode, data, people = [], onAddPerson, addingPerson, onClo
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-xs font-medium text-fg-muted mb-1">
-                                {needsCustomer ? 'Customer *' : isDeposit || isCapital ? 'From / Source' : 'Vendor'}
+                                {pickCustomer ? 'Customer *' : isDeposit || isCapital ? 'From / Source' : 'Vendor'}
                             </label>
-                            {needsCustomer ? (
+                            {pickCustomer ? (
                                 <CustomerSelect
                                     value={form.client_id}
                                     onChange={(id, c) => setForm(f => ({ ...f, client_id: id, vendor: c ? (c.company || c.name) : '' }))}
@@ -738,6 +740,11 @@ function RecordModal({ mode, data, people = [], onAddPerson, addingPerson, onClo
                                 <input type="text" value={form.vendor} onChange={e => set('vendor', e.target.value)}
                                     placeholder={isDeposit ? 'e.g. Acme Corp' : isCapital ? 'e.g. Owner' : 'e.g. AWS, Google'}
                                     className="w-full px-3 py-2 text-sm border border-border-strong rounded-lg bg-surface text-fg focus:ring-2 focus:ring-brand-500" />
+                            )}
+                            {needsCustomer && !pickCustomer && (
+                                <p className="mt-1 text-xs text-fg-muted">
+                                    To tie it to a customer, use <Link to="/billing/link-deposits" className="text-accent hover:underline">Link deposits</Link>.
+                                </p>
                             )}
                         </div>
                         <div>
