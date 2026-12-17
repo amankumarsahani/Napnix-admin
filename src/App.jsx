@@ -64,6 +64,14 @@ const EmailSmtp = React.lazy(() => import('./pages/email-marketing/SmtpAccounts'
 const EmailDomains = React.lazy(() => import('./pages/email-marketing/Domains'));
 const ToolRegistry = React.lazy(() => import('./pages/tools/ToolRegistry'));
 const UiKit = React.lazy(() => import('./pages/dev/UiKit'));
+const InvoiceList = React.lazy(() => import('./pages/billing/InvoiceList'));
+const InvoiceEditor = React.lazy(() => import('./pages/billing/InvoiceEditor'));
+const InvoiceDetail = React.lazy(() => import('./pages/billing/InvoiceDetail'));
+const BillingPayments = React.lazy(() => import('./pages/billing/Payments'));
+const BillingRecurring = React.lazy(() => import('./pages/billing/Recurring'));
+const BillingReports = React.lazy(() => import('./pages/billing/Reports'));
+const BillingSettings = React.lazy(() => import('./pages/billing/BillingSettings'));
+const LinkDeposits = React.lazy(() => import('./pages/billing/LinkDeposits'));
 const Expenses = React.lazy(() => import('./pages/expenses/Expenses'));
 const SupportInbox = React.lazy(() => import('./pages/support/SupportInbox'));
 const WhatsAppSettings = React.lazy(() => import('./pages/whatsapp/WhatsAppSettings'));
@@ -134,6 +142,14 @@ function AppRoutes() {
             <Route path="case-studies/:id/edit" element={<LazyRoute element={<CaseStudyEditor />} />} />
             <Route path="tools" element={<LazyRoute element={<ToolRegistry />} />} />
             <Route path="dev/ui" element={<LazyRoute element={<UiKit />} />} />
+            <Route path="billing/invoices" element={<LazyRoute element={<InvoiceList />} />} />
+            <Route path="billing/invoices/new" element={<LazyRoute element={<InvoiceEditor />} />} />
+            <Route path="billing/invoices/:id" element={<LazyRoute element={<InvoiceDetail />} />} />
+            <Route path="billing/payments" element={<LazyRoute element={<BillingPayments />} />} />
+            <Route path="billing/recurring" element={<LazyRoute element={<BillingRecurring />} />} />
+            <Route path="billing/reports" element={<LazyRoute element={<BillingReports />} />} />
+            <Route path="billing/settings" element={<LazyRoute element={<BillingSettings />} />} />
+            <Route path="billing/link-deposits" element={<LazyRoute element={<LinkDeposits />} />} />
             <Route path="expenses" element={<LazyRoute element={<Expenses />} />} />
             <Route path="support" element={<LazyRoute element={<SupportInbox />} />} />
             <Route path="whatsapp" element={<LazyRoute element={<WhatsAppSettings />} />} />

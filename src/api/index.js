@@ -174,8 +174,6 @@ export const tenantsAPI = {
     },
     endTrial: async (id) => { const r = await apiClient.post(`/tenants/${id}/end-trial`); return r.data; },
     sendPaymentLink: async (id, data = {}) => { const r = await apiClient.post(`/tenants/${id}/send-payment-link`, data); return r.data; },
-    sendBillingInvoice: async (id, data = {}) => { const r = await apiClient.post(`/tenants/${id}/send-billing-invoice`, data); return r.data; },
-    markPaid: async (id, data = {}) => { const r = await apiClient.post(`/tenants/${id}/mark-paid`, data); return r.data; },
     sendAgreement: async (id) => { const r = await apiClient.post(`/tenants/${id}/send-agreement`); return r.data; },
     repairDns: async (id) => { const r = await apiClient.post(`/tenants/${id}/repair-dns`); return r.data; },
     runMigration: async (id) => { const r = await apiClient.post(`/tenants/${id}/migrate`); return r.data; },
@@ -292,6 +290,51 @@ export const billingAPI = {
         const response = await apiClient.get(`/billing/payments/${tenantId}`);
         return response.data;
     },
+    // ── Invoicing (spec admin-billing) ──
+    listInvoices: async (params = {}) => (await apiClient.get('/billing/invoices', { params })).data,
+    getInvoice: async (id) => (await apiClient.get(`/billing/invoices/${id}`)).data,
+    createInvoice: async (data) => (await apiClient.post('/billing/invoices', data)).data,
+    updateInvoice: async (id, data) => (await apiClient.patch(`/billing/invoices/${id}`, data)).data,
+    deleteInvoice: async (id) => (await apiClient.delete(`/billing/invoices/${id}`)).data,
+    issueInvoice: async (id, data = {}) => (await apiClient.post(`/billing/invoices/${id}/issue`, data)).data,
+    issueInvoices: async (data) => (await apiClient.post('/billing/invoices/issue-bulk', data)).data,
+    sendInvoice: async (id, data = {}) => (await apiClient.post(`/billing/invoices/${id}/send`, data)).data,
+    paymentLink: async (id, data = {}) => (await apiClient.post(`/billing/invoices/${id}/payment-link`, data)).data,
+    voidInvoice: async (id, data = {}) => (await apiClient.post(`/billing/invoices/${id}/void`, data)).data,
+    creditNote: async (id, data) => (await apiClient.post(`/billing/invoices/${id}/credit-notes`, data)).data,
+    // The PDF and CSV routes need the JWT, so fetch as a Blob via apiClient instead of exposing a bare URL.
+    openInvoicePdf: async (id) => {
+        const r = await apiClient.get(`/billing/invoices/${id}/pdf`, { responseType: 'blob' });
+        window.open(URL.createObjectURL(r.data), '_blank');
+    },
+    listReceipts: async (params = {}) => (await apiClient.get('/billing/receipts', { params })).data,
+    recordReceipt: async (data) => (await apiClient.post('/billing/receipts', data)).data,
+    voidReceipt: async (id, data = {}) => (await apiClient.post(`/billing/receipts/${id}/void`, data)).data,
+    allocateCredit: async (id, data) => (await apiClient.post(`/billing/receipts/${id}/allocate`, data)).data,
+    listCharges: async (params = {}) => (await apiClient.get('/billing/charges', { params })).data,
+    createCharge: async (data) => (await apiClient.post('/billing/charges', data)).data,
+    updateCharge: async (id, data) => (await apiClient.patch(`/billing/charges/${id}`, data)).data,
+    getSettings: async () => (await apiClient.get('/billing/settings')).data,
+    saveSettings: async (data) => (await apiClient.put('/billing/settings', data)).data,
+    remindClient: async (clientId, data = {}) => (await apiClient.post(`/billing/clients/${clientId}/remind`, data)).data,
+    legacyDeposits: async (params = {}) => (await apiClient.get('/billing/legacy-deposits', { params })).data,
+    linkDeposit: async (expenseId, data) => (await apiClient.post(`/billing/legacy-deposits/${expenseId}/link`, data)).data,
+    reports: {
+        dues: async (params = {}) => (await apiClient.get('/billing/reports/dues', { params })).data,
+        collections: async (params = {}) => (await apiClient.get('/billing/reports/collections', { params })).data,
+        profit: async (params = {}) => (await apiClient.get('/billing/reports/profit', { params })).data,
+        gstThreshold: async (params = {}) => (await apiClient.get('/billing/reports/gst-threshold', { params })).data,
+    },
+    // kind: 'sales' | 'receipts' | 'expenses'
+    downloadExport: async (kind, params = {}) => {
+        const r = await apiClient.get(`/billing/exports/${kind}.csv`, { params, responseType: 'blob' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(r.data);
+        a.download = `${kind}.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+    },
+    tenantSummary: async (tenantId) => (await apiClient.get(`/billing/summary/tenant/${tenantId}`)).data,
 };
 
 // ─── Blogs API (Content Management) ─────────────────────────────────────────

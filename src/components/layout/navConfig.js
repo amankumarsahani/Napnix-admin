@@ -55,6 +55,16 @@ export const NAV_GROUPS = [
         ],
     },
     {
+        id: 'billing', title: 'Billing',
+        items: [
+            { name: 'Invoices', path: '/billing/invoices', icon: FiFileText, roles: ADMIN },
+            { name: 'Payments', path: '/billing/payments', icon: FiDollarSign, roles: ADMIN },
+            { name: 'Recurring', path: '/billing/recurring', icon: FiRepeat, roles: ADMIN },
+            { name: 'Reports', path: '/billing/reports', icon: FiBarChart2, roles: ADMIN },
+            { name: 'Razorpay log', path: '/transactions', icon: FiCreditCard, roles: ADMIN },
+        ],
+    },
+    {
         id: 'infrastructure', title: 'Infrastructure',
         items: [
             { name: 'Servers', path: '/infrastructure/servers', icon: FiServer, roles: ADMIN },
@@ -69,8 +79,7 @@ export const NAV_GROUPS = [
         items: [
             { name: 'Documents', path: '/documents', icon: FiFileText, roles: ['admin', 'sales_operator'] },
             { name: 'Templates', path: '/templates', icon: FiLayout, roles: ADMIN },
-            { name: 'Transactions', path: '/transactions', icon: FiCreditCard, roles: ADMIN },
-            { name: 'Expenses', path: '/expenses', icon: FiDollarSign, roles: ADMIN },
+            { name: 'Finance Tracker', path: '/expenses', icon: FiDollarSign, roles: ADMIN },
             { name: 'Pricing', path: '/pricing', icon: FiTag, roles: ADMIN },
             { name: 'Mobile App', path: '/mobile-app', icon: FiSmartphone, roles: ADMIN },
             { name: 'Telemetry', path: '/telemetry', icon: FiActivity, roles: ADMIN },

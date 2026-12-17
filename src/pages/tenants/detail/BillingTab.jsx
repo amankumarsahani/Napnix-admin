@@ -5,7 +5,7 @@ import { billingAPI, plansAPI, tenantsAPI } from '../../../api';
 import {
     Badge, Button, ConfirmDialog, DataTable, EmptyState, Field, Input, Panel, Select, Skeleton, StatCard,
 } from '../../../components/ui';
-import { apiError, daysUntil, fmtDate, inr, monthValue } from './helpers';
+import { apiError, daysUntil, fmtDate, inr } from './helpers';
 
 const PAYMENT_TONE = { success: 'success', succeeded: 'success', failed: 'danger' };
 
@@ -19,12 +19,10 @@ function BillingForm({ tenant, plans, subscription }) {
         amount: '',
         follow_up_action: 'none',
     }));
-    const [invoice, setInvoice] = useState({ billing_month: monthValue(), due_date: '' });
     const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }));
 
     const plan = plans.find(p => String(p.id) === form.plan_id);
     const suggested = plan ? Number(form.billing_cycle === 'yearly' ? plan.price_yearly : plan.price_monthly) : 0;
-    const effective = form.amount || (suggested ? String(suggested) : '');
 
     const refresh = () => {
         qc.invalidateQueries({ queryKey: ['tenant', String(tenant.id)] });
@@ -44,30 +42,15 @@ function BillingForm({ tenant, plans, subscription }) {
                 const r = await tenantsAPI.sendPaymentLink(tenant.id, { billing_cycle: form.billing_cycle });
                 return r.message || 'Billing updated and payment link sent.';
             }
-            if (form.follow_up_action === 'mark_paid') {
-                const r = await tenantsAPI.markPaid(tenant.id, { billing_cycle: form.billing_cycle, amount: form.amount ? Number(form.amount) : undefined });
-                return r.message || 'Billing updated and tenant marked as paid.';
-            }
             return 'Billing settings updated.';
         },
         onSuccess: msg => { toast.success(msg); setForm(f => ({ ...f, amount: '', follow_up_action: 'none' })); refresh(); },
         onError: err => toast.error(apiError(err, 'Failed to update billing settings')),
     });
 
-    const sendInvoice = useMutation({
-        mutationFn: () => tenantsAPI.sendBillingInvoice(tenant.id, {
-            billing_cycle: form.billing_cycle,
-            billing_month: invoice.billing_month,
-            due_date: invoice.due_date || undefined,
-            amount: effective ? Number(effective) : undefined,
-        }),
-        onSuccess: r => { toast.success(r.message || 'Invoice and payment link sent.'); refresh(); },
-        onError: err => toast.error(apiError(err, 'Failed to send billing invoice')),
-    });
-
     return (
         <>
-            <Panel title="Edit trial and billing" description="Change the plan or trial end, activate access, send a payment link or mark the tenant paid. New tenants already start as a 14-day trial.">
+            <Panel title="Edit trial and billing" description="Change the plan or trial end, activate access or send a payment link. New tenants already start as a 14-day trial.">
                 <form id="billing-form" onSubmit={e => { e.preventDefault(); save.mutate(); }} className="space-y-4">
                     <div className="grid gap-4 md:grid-cols-3">
                         <Field label="Plan">
@@ -95,42 +78,15 @@ function BillingForm({ tenant, plans, subscription }) {
                             <Select value={form.follow_up_action} onChange={set('follow_up_action')}>
                                 <option value="none">Do nothing</option>
                                 <option value="send_payment_link">Send payment link</option>
-                                <option value="mark_paid">Mark paid and activate</option>
                             </Select>
                         </Field>
                     </div>
-                    {form.follow_up_action === 'mark_paid' && (
-                        <p role="status" className="rounded-sm border border-success/30 bg-success-soft px-3 py-2 text-sm text-success">
-                            Saving records a successful manual payment of {inr(effective)} and activates the tenant.
-                        </p>
-                    )}
                     {form.follow_up_action === 'send_payment_link' && (
                         <p role="status" className="rounded-sm border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
                             Saving keeps these plan and trial values and emails the tenant a payment link.
                         </p>
                     )}
                     <div className="flex justify-end"><Button variant="primary" type="submit" loading={save.isPending}>Save billing changes</Button></div>
-                </form>
-            </Panel>
-
-            <Panel title="Send billing invoice" description="A PDF invoice plus a Razorpay payment link for one billing month, e.g. last month's dues.">
-                <form onSubmit={e => { e.preventDefault(); sendInvoice.mutate(); }} className="space-y-4">
-                    <div className="flex flex-wrap gap-2">
-                        <Button size="sm" onClick={() => setInvoice(i => ({ ...i, billing_month: monthValue(-1) }))}>Previous month</Button>
-                        <Button size="sm" onClick={() => setInvoice(i => ({ ...i, billing_month: monthValue() }))}>Current month</Button>
-                    </div>
-                    <div className="grid gap-4 md:grid-cols-3">
-                        <Field label="Billing month" required><Input type="month" required value={invoice.billing_month} onChange={e => setInvoice(i => ({ ...i, billing_month: e.target.value }))} /></Field>
-                        <Field label="Due date"><Input type="date" value={invoice.due_date} onChange={e => setInvoice(i => ({ ...i, due_date: e.target.value }))} /></Field>
-                        <div className="rounded-sm border border-border bg-surface-2 px-3 py-2">
-                            <p className="text-xs text-fg-muted">Invoice amount</p>
-                            <p className="font-mono tabular-nums text-lg font-semibold text-fg">{inr(effective)}</p>
-                            <p className="text-2xs text-fg-subtle">Manual amount above, else the plan amount</p>
-                        </div>
-                    </div>
-                    <div className="flex justify-end">
-                        <Button variant="primary" type="submit" loading={sendInvoice.isPending} disabled={!invoice.billing_month}>Send invoice and payment link</Button>
-                    </div>
                 </form>
             </Panel>
         </>
