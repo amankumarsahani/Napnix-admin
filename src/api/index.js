@@ -303,9 +303,15 @@ export const billingAPI = {
     voidInvoice: async (id, data = {}) => (await apiClient.post(`/billing/invoices/${id}/void`, data)).data,
     creditNote: async (id, data) => (await apiClient.post(`/billing/invoices/${id}/credit-notes`, data)).data,
     // The PDF and CSV routes need the JWT, so fetch as a Blob via apiClient instead of exposing a bare URL.
-    openInvoicePdf: async (id) => {
-        const r = await apiClient.get(`/billing/invoices/${id}/pdf`, { responseType: 'blob' });
-        window.open(URL.createObjectURL(r.data), '_blank');
+    // target: a window opened synchronously in the click handler (avoids popup blockers); without it the PDF opens after the fetch.
+    openInvoicePdf: async (id, target) => {
+        let url;
+        try {
+            const r = await apiClient.get(`/billing/invoices/${id}/pdf`, { responseType: 'blob' });
+            url = URL.createObjectURL(r.data);
+        } catch (e) { target?.close(); throw e; }
+        if (target) target.location.href = url; else window.open(url, '_blank');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
     },
     listReceipts: async (params = {}) => (await apiClient.get('/billing/receipts', { params })).data,
     recordReceipt: async (data) => (await apiClient.post('/billing/receipts', data)).data,
