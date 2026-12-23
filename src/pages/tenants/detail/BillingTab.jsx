@@ -16,6 +16,16 @@ import { fetchTenantSummary } from './tenantSummary';
 const PAYMENT_TONE = { success: 'success', succeeded: 'success', failed: 'danger' };
 const CYCLES = ['monthly', 'quarterly', 'yearly'];
 const TIMINGS = ['advance', 'arrears'];
+// Saving one of these takes the tenant's CRM offline
+const ENDS_ACCESS = {
+    suspended: { title: 'Suspend tenant?', confirmText: 'Suspend tenant' },
+    cancelled: { title: 'Cancel tenant?', confirmText: 'Cancel tenant' },
+};
+const SUB_CONFIRM = {
+    pause: { title: 'Pause subscription?', message: 'Razorpay stops charging, and the tenant is suspended: its CRM goes offline until you resume.', confirmText: 'Pause and suspend' },
+    cancelNow: { title: 'Cancel subscription now?', message: 'The Razorpay subscription is cancelled immediately and the tenant\'s CRM goes offline.', confirmText: 'Cancel now' },
+    cancelLater: { title: 'Cancel at period end?', message: 'Razorpay is asked to cancel when the current billing period ends.', confirmText: 'Schedule cancel' },
+};
 
 function BillingForm({ tenant, plans }) {
     const qc = useQueryClient();
@@ -24,7 +34,9 @@ function BillingForm({ tenant, plans }) {
         status: tenant.status || 'trial',
         trial_ends_at: tenant.trial_ends_at ? new Date(tenant.trial_ends_at).toISOString().split('T')[0] : '',
     }));
+    const [confirming, setConfirming] = useState(false);
     const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }));
+    const ending = form.status !== tenant.status && ENDS_ACCESS[form.status];
 
     const save = useMutation({
         mutationFn: () => tenantsAPI.update(tenant.id, {
@@ -32,17 +44,19 @@ function BillingForm({ tenant, plans }) {
             status: form.status,
             trial_ends_at: form.trial_ends_at || null,
         }),
-        onSuccess: () => {
-            toast.success('Billing settings updated.');
+        onSuccess: () => toast.success('Billing settings updated.'),
+        onError: err => toast.error(apiError(err, 'Failed to update billing settings')),
+        // After an error too: part of the change may have been applied
+        onSettled: () => {
+            setConfirming(false);
             qc.invalidateQueries({ queryKey: ['tenant', String(tenant.id)] });
             qc.invalidateQueries({ queryKey: ['tenants'] });
         },
-        onError: err => toast.error(apiError(err, 'Failed to update billing settings')),
     });
 
     return (
-        <Panel title="Edit trial and billing" description="Change the plan, tenant status or trial end. Payments never change tenant access; set the status here yourself.">
-            <form onSubmit={e => { e.preventDefault(); save.mutate(); }} className="space-y-4">
+        <Panel title="Edit trial and billing" description="Change the plan, tenant status or trial end. A full plan payment by Razorpay or Stripe activates the tenant by itself; paying an invoice never changes access.">
+            <form onSubmit={e => { e.preventDefault(); if (ending) setConfirming(true); else save.mutate(); }} className="space-y-4">
                 <div className="grid gap-4 md:grid-cols-3">
                     <Field label="Plan">
                         <Select value={form.plan_id} onChange={set('plan_id')}>
@@ -59,6 +73,15 @@ function BillingForm({ tenant, plans }) {
                 </div>
                 <div className="flex justify-end"><Button variant="primary" type="submit" loading={save.isPending}>Save billing changes</Button></div>
             </form>
+            <ConfirmDialog
+                open={confirming}
+                onClose={() => setConfirming(false)}
+                onConfirm={() => save.mutate()}
+                loading={save.isPending}
+                title={ending?.title}
+                message={`${tenant.name || tenant.slug}'s CRM goes offline for its users.`}
+                confirmText={ending?.confirmText}
+            />
         </Panel>
     );
 }
@@ -106,7 +129,7 @@ export function ChargePanel({ summary, tenant, plan, refresh }) {
 export default function BillingTab({ tenant }) {
     const id = String(tenant.id);
     const qc = useQueryClient();
-    const [cancelNow, setCancelNow] = useState(null); // true | false | null
+    const [subConfirm, setSubConfirm] = useState(null); // key of SUB_CONFIRM
     const [recording, setRecording] = useState(false);
 
     const plansQuery = useQuery({ queryKey: ['plans'], queryFn: () => plansAPI.getAll().then(r => r.data || []), staleTime: 5 * 60 * 1000 });
@@ -127,11 +150,13 @@ export default function BillingTab({ tenant }) {
     const sub = subQuery.data;
     const plan = (plansQuery.data || []).find(p => p.id === tenant.plan_id);
     const refreshBilling = () => qc.invalidateQueries({ queryKey: ['billing'] });
-    const refreshSub = () => { qc.invalidateQueries({ queryKey: ['tenant', id] }); qc.invalidateQueries({ queryKey: ['tenant-subscription', id] }); };
+    const refreshSub = () => { qc.invalidateQueries({ queryKey: ['tenant', id] }); qc.invalidateQueries({ queryKey: ['tenant-subscription', id] }); qc.invalidateQueries({ queryKey: ['tenants'] }); };
     const subAction = useMutation({
         mutationFn: ({ kind, immediate }) => (kind === 'pause' ? billingAPI.pauseSubscription(tenant.id) : kind === 'resume' ? billingAPI.resumeSubscription(tenant.id) : billingAPI.cancelSubscription(tenant.id, { immediate })),
-        onSuccess: r => { toast.success(r.message || 'Subscription updated.'); setCancelNow(null); refreshSub(); },
-        onError: err => { toast.error(apiError(err, 'Subscription action failed')); setCancelNow(null); },
+        onSuccess: r => toast.success(r.message || 'Subscription updated.'),
+        onError: err => toast.error(apiError(err, 'Subscription action failed')),
+        // After an error too: Razorpay may have acted before the request failed
+        onSettled: () => { setSubConfirm(null); refreshSub(); },
     });
     const remind = useMutation({
         mutationFn: () => billingAPI.remindClient(clientId),
@@ -216,7 +241,7 @@ export default function BillingTab({ tenant }) {
             <RecordPaymentDialog open={recording} clientId={clientId} onClose={() => { setRecording(false); refreshBilling(); }} />
 
             {sub && (
-                <Panel title="Subscription" description="Razorpay subscription. Cancelling it also marks the tenant cancelled.">
+                <Panel title="Subscription" description="Razorpay subscription. Pausing suspends the tenant; cancelling immediately marks it cancelled.">
                     <div className="space-y-4">
                         <div className="grid grid-cols-3 gap-3">
                             <StatCard label="Subscription" value={<span className="text-base capitalize">{sub.status}</span>} />
@@ -224,10 +249,10 @@ export default function BillingTab({ tenant }) {
                             <StatCard label="Period ends" value={<span className="text-base">{fmtDate(sub.current_period_end) || 'Not set'}</span>} />
                         </div>
                         <div className="flex flex-wrap gap-2">
-                            <Button onClick={() => run('pause')} disabled={sub.status !== 'active' || busy}>Pause subscription</Button>
+                            <Button onClick={() => setSubConfirm('pause')} disabled={sub.status !== 'active' || busy}>Pause subscription</Button>
                             <Button onClick={() => run('resume')} disabled={sub.status !== 'paused' || busy}>Resume subscription</Button>
-                            <Button onClick={() => setCancelNow(false)} disabled={ended || busy}>Cancel at period end</Button>
-                            <Button variant="danger" onClick={() => setCancelNow(true)} disabled={ended || busy}>Cancel immediately</Button>
+                            <Button onClick={() => setSubConfirm('cancelLater')} disabled={ended || busy}>Cancel at period end</Button>
+                            <Button variant="danger" onClick={() => setSubConfirm('cancelNow')} disabled={ended || busy}>Cancel immediately</Button>
                         </div>
                         <DataTable
                             caption="Razorpay payments"
@@ -248,13 +273,13 @@ export default function BillingTab({ tenant }) {
             )}
 
             <ConfirmDialog
-                open={cancelNow !== null}
-                onClose={() => setCancelNow(null)}
-                onConfirm={() => run('cancel', cancelNow)}
+                open={subConfirm !== null}
+                onClose={() => setSubConfirm(null)}
+                onConfirm={() => (subConfirm === 'pause' ? run('pause') : run('cancel', subConfirm === 'cancelNow'))}
                 loading={busy}
-                title={cancelNow ? 'Cancel subscription now?' : 'Cancel at period end?'}
-                message={cancelNow ? 'The Razorpay subscription is cancelled immediately.' : 'Razorpay is asked to cancel when the current billing period ends.'}
-                confirmText={cancelNow ? 'Cancel now' : 'Schedule cancel'}
+                title={SUB_CONFIRM[subConfirm]?.title}
+                message={SUB_CONFIRM[subConfirm]?.message}
+                confirmText={SUB_CONFIRM[subConfirm]?.confirmText}
             />
         </div>
     );

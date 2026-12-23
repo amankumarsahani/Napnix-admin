@@ -59,12 +59,13 @@ export default function Tenants() {
         mutationFn: ({ tenant, action }) => runAction(tenant, action),
         onSuccess: (_, { action }) => {
             toast.success(ACTIONS[action].done);
-            setPending(null);
-            queryClient.invalidateQueries({ queryKey: ['tenants'] });
         },
         onError: (err, { action }) => {
             toast.error(err.response?.data?.error || `Failed to ${action} tenant`);
+        },
+        onSettled: () => {
             setPending(null);
+            queryClient.invalidateQueries({ queryKey: ['tenants'] });
         },
     });
 

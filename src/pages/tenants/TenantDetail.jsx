@@ -51,8 +51,9 @@ export default function TenantDetail() {
 
     const process = useMutation({
         mutationFn: action => tenantsAPI[action](id),
-        onSuccess: (_, action) => { toast.success(DONE[action]); refresh(); },
+        onSuccess: (_, action) => { toast.success(DONE[action]); },
         onError: (err, action) => fail(`Failed to ${action} tenant`)(err),
+        onSettled: refresh,
     });
     const endTrial = useMutation({
         mutationFn: () => tenantsAPI.endTrial(id),
@@ -109,7 +110,7 @@ export default function TenantDetail() {
     if (tenant.process_status === 'running') {
         processControls = (
             <>
-                <Button onClick={() => askProcess('restart')} disabled={busy}>Restart</Button>
+                <Button onClick={() => askProcess('restart')} disabled={busy} loading={busy && process.variables === 'restart'}>Restart</Button>
                 <Button variant="danger" onClick={() => askProcess('stop')} disabled={busy}>Stop</Button>
             </>
         );
